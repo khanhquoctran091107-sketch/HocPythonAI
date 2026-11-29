@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PyMentor AI - Nền tảng Hỗ trợ Học Lập trình Python</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Pyodide (Chạy Python trực tiếp trên trình duyệt) -->
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .code-editor {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            tab-size: 4;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="bg-indigo-600 p-2 rounded-lg">
+                <i class="fa-brands fa-python text-2xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-wide">PyMentor <span class="text-indigo-400">AI</span></h1>
+                <p class="text-xs text-slate-400">Học Python cấp tốc có giàn giáo sư phạm & AI hỗ trợ</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            <!-- Chọn mức độ kinh nghiệm (Theo phân nhóm nghiên cứu) -->
+            <div class="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-700">
+                <span class="text-xs text-slate-400">Trình độ:</span>
+                <select id="studentLevel" class="bg-transparent text-xs font-medium text-indigo-300 focus:outline-none">
+                    <option value="novice" class="bg-slate-800">Chưa từng lập trình</option>
+                    <option value="other_lang" class="bg-slate-800">Biết ngôn ngữ khác (C/Java)</option>
+                    <option value="python_basic" class="bg-slate-800">Đã biết Python cơ bản</option>
+                </select>
+            </div>
+
+            <!-- Nhập OpenAI / Gemini API Key (Tùy chọn) -->
+            <button onclick="toggleApiModal()" class="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-2 rounded-lg flex items-center gap-2 transition">
+                <i class="fa-solid fa-key text-amber-400"></i>
+                <span id="apiStatusText">Cấu hình AI API</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace (3 Cột) -->
+    <main class="flex-1 grid grid-cols-12 overflow-hidden">
+        
+        <!-- Cột 1: Lộ trình học & Giàn giáo kiến thức (3 cột) -->
+        <aside class="col-span-3 bg-slate-850 border-r border-slate-700 flex flex-col overflow-y-auto bg-slate-800/50">
+            <div class="p-4 border-b border-slate-700">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Mô-đun Python Cấp tốc</h2>
+                <div class="space-y-1.5" id="lessonList">
+                    <!-- Danh sách bài học được render bằng JS -->
+                </div>
+            </div>
+
+            <!-- Nội dung bài học hiện tại -->
+            <div class="p-4 flex-1 space-y-4">
+                <div>
+                    <span class="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded font-medium" id="lessonBadge">Bài 1</span>
+                    <h3 class="text-base font-bold mt-1 text-white" id="lessonTitle">Biến & Kiểu dữ liệu</h3>
+                </div>
+                
+                <div class="text-sm text-slate-300 leading-relaxed space-y-2" id="lessonTheory">
+                    <!-- Lý thuyết ngắn gọn -->
+                </div>
+
+                <div class="bg-slate-900/80 border border-slate-700 rounded-lg p-3">
+                    <h4 class="text-xs font-semibold text-amber-400 uppercase mb-1">
+                        <i class="fa-solid fa-bullseye mr-1"></i> Nhiệm vụ thực hành
+                    </h4>
+                    <p class="text-xs text-slate-300" id="lessonTask"></p>
+                </div>
+
+                <!-- Quiz nhanh củng cố kiến thức -->
+                <div class="bg-slate-800 border border-slate-700 rounded-lg p-3">
+                    <h4 class="text-xs font-semibold text-emerald-400 uppercase mb-2">
+                        <i class="fa-solid fa-circle-check mr-1"></i> Kiểm tra nhanh (Tự đánh giá)
+                    </h4>
+                    <p class="text-xs text-slate-200 mb-2" id="quizQuestion"></p>
+                    <div class="space-y-1.5" id="quizOptions"></div>
+                    <p class="text-xs mt-2 font-medium hidden" id="quizFeedback"></p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Cột 2: Code Editor & Console Output (5 cột) -->
+        <section class="col-span-5 flex flex-col border-r border-slate-700 bg-slate-900">
+            <!-- Toolbar Editor -->
+            <div class="bg-slate-800/80 px-4 py-2 border-b border-slate-700 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-mono text-slate-400">main.py</span>
+                    <span id="pyodideStatus" class="text-[11px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">
+                        <i class="fa-solid fa-spinner fa-spin mr-1"></i>Đang tải môi trường Python...
+                    </span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="resetCode()" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded">
+                        <i class="fa-solid fa-rotate-left mr-1"></i>Mẫu gốc
+                    </button>
+                    <button id="runBtn" onclick="runPythonCode()" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer">
+                        <i class="fa-solid fa-play"></i> Chạy Code
+                    </button>
+                </div>
+            </div>
+
+            <!-- Vùng nhập Code -->
+            <div class="flex-1 relative">
+                <textarea id="codeEditor" spellcheck="false" class="code-editor w-full h-full bg-slate-950 text-emerald-300 p-4 text-sm focus:outline-none resize-none leading-relaxed"></textarea>
+            </div>
+
+            <!-- Vùng Console Output -->
+            <div class="h-48 bg-slate-900 border-t border-slate-700 flex flex-col">
+                <div class="px-4 py-1.5 bg-slate-800/60 border-b border-slate-700 flex justify-between items-center">
+                    <span class="text-xs font-semibold text-slate-400 uppercase">Kết quả thực thi (Console)</span>
+                    <button onclick="clearConsole()" class="text-xs text-slate-400 hover:text-white">Xóa</button>
+                </div>
+                <pre id="consoleOutput" class="flex-1 p-3 font-mono text-xs text-slate-300 overflow-y-auto whitespace-pre-wrap">Nhấn "Chạy Code" để xem kết quả...</pre>
+            </div>
+        </section>
+
+        <!-- Cột 3: Trợ lý Gia sư AI Sư phạm (4 cột) -->
+        <section class="col-span-4 flex flex-col bg-slate-800/30">
+            <div class="p-3 bg-slate-800/80 border-b border-slate-700">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+                        <i class="fa-solid fa-robot"></i> GIA SƯ AI (HỖ TRỢ TƯ DUY)
+                    </span>
+                    <span class="text-[11px] text-slate-400">Không làm hộ - Chỉ gợi mở</span>
+                </div>
+                
+                <!-- 3 Nút hành động sư phạm cốt lõi từ bài nghiên cứu -->
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button onclick="askAI('explain')" class="bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/30 text-indigo-200 text-[11px] py-1.5 px-2 rounded text-center transition">
+                        <i class="fa-solid fa-layer-group block mb-0.5"></i> Phân tách mã
+                    </button>
+                    <button onclick="askAI('debug')" class="bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/30 text-rose-200 text-[11px] py-1.5 px-2 rounded text-center transition">
+                        <i class="fa-solid fa-bug block mb-0.5"></i> Gợi ý gỡ lỗi
+                    </button>
+                    <button onclick="askAI('teach_back')" class="bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/30 text-amber-200 text-[11px] py-1.5 px-2 rounded text-center transition">
+                        <i class="fa-solid fa-chalkboard-user block mb-0.5"></i> Học bằng dạy
+                    </button>
+                </div>
+            </div>
+
+            <!-- Khung Chat AI -->
+            <div id="chatBox" class="flex-1 p-4 overflow-y-auto space-y-3 text-sm">
+                <div class="bg-slate-800 border border-slate-700 rounded-lg p-3 text-slate-300 text-xs leading-relaxed">
+                    <p class="font-semibold text-indigo-400 mb-1">Chào bạn! Tôi là trợ lý học tập Python.</p>
+                    <p>Thay vì viết hộ toàn bộ bài tập, tôi sẽ giúp bạn:</p>
+                    <ul class="list-disc ml-4 mt-1 space-y-1 text-slate-400">
+                        <li><strong>Phân tách mã:</strong> Giải thích từng khối lệnh hoạt động ra sao.</li>
+                        <li><strong>Gợi ý gỡ lỗi:</strong> Chỉ ra nguyên nhân lỗi để bạn tự sửa.</li>
+                        <li><strong>Học bằng cách dạy:</strong> Bạn giải thích logic cho tôi nghe, tôi sẽ nhận xét độ chính xác.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Ô nhập câu hỏi cho AI -->
+            <div class="p-3 bg-slate-800 border-t border-slate-700">
+                <form onsubmit="handleUserChat(event)" class="flex gap-2">
+                    <input type="text" id="userPromptInput" placeholder="Hỏi AI hoặc giải thích đoạn code của bạn..." 
+                        class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                    <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-2 rounded-lg text-xs transition">
+                        <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal Cấu hình API Key -->
+    <div id="apiModal" class="fixed inset-0 bg-black/70 hidden items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 w-full max-w-md space-y-4">
+            <h3 class="text-base font-bold text-white">Cấu hình OpenAI API Key (Tùy chọn)</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+                Nếu không nhập API Key, hệ thống sẽ chạy ở <strong>Chế độ Gia sư Mô phỏng thông minh</strong> (tự động phân tích cú pháp, lỗi thực thi và cấu trúc code ngay trên trình duyệt). Nếu nhập OpenAI API Key, AI sẽ phản hồi linh hoạt theo ngữ cảnh sâu hơn.
+            </p>
+            <input type="password" id="apiKeyInput" placeholder="sk-..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+            <div class="flex justify-end gap-2">
+                <button onclick="toggleApiModal()" class="px-4 py-2 text-xs text-slate-400 hover:text-white">Đóng</button>
+                <button onclick="saveApiKey()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold">Lưu cấu hình</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. DỮ LIỆU BÀI HỌC (Thiết kế theo cấu trúc 4 trọng tâm của nghiên cứu: Biến, Điều kiện, Vòng lặp, Hàm)
+        const lessons = [
+            {
+                id: 1,
+                title: "Biến & Kiểu dữ liệu",
+                theory: `<p>Trong Python, bạn không cần khai báo kiểu dữ liệu trước. Python tự động nhận diện kiểu (số nguyên <code>int</code>, số thực <code>float</code>, chuỗi <code>str</code>).</p>
+                         <p>Dùng <code>f-string</code> để nối chuỗi và biến trực quan: <code>f"Điểm: {diem}"</code>.</p>`,
+                task: "Tạo biến <code>ten_sv</code> và <code>diem_python</code> (số thực). Tính điểm sau khi cộng thêm 1.5 điểm khuyến khích và in ra màn hình.",
+                starterCode: `# Khai báo thông tin sinh viên\nten_sv = "Nguyễn Văn A"\ndiem_python = 7.5\n\n# Viết code tính điểm mới và in kết quả bên dưới\n`,
+                quiz: {
+                    q: "Kiểu dữ liệu của biến x = '10' trong Python là gì?",
+                    options: ["int (Số nguyên)", "str (Chuỗi ký tự)", "float (Số thực)"],
+                    correct: 1,
+                    explanation: "Chính xác! Vì '10' nằm trong dấu nháy đơn nên Python hiểu là chuỗi (str)."
+                }
+            },
+            {
+                id: 2,
+                title: "Câu lệnh điều kiện (If-Else)",
+                theory: `<p>Python sử dụng <strong>thụt lề (indentation - 4 dấu cách)</strong> thay vì dấu ngoặc nhọn <code>{}</code> để phân chia khối lệnh.</p>
+                         <p>Cú pháp: <code>if điều_kiện:</code>, <code>elif điều_kiện_2:</code>, <code>else:</code>.</p>`,
+                task: "Kiểm tra biến <code>diem</code>: nếu >= 8.5 in 'Giỏi', >= 7.0 in 'Khá', >= 5.0 in 'Trung bình', ngược lại in 'Cần ôn tập'.",
+                starterCode: `diem = 7.8\n\nif diem >= 8.5:\n    print("Xếp loại: Giỏi")\n# Hãy viết tiếp các điều kiện elif và else bên dưới\n`,
+                quiz: {
+                    q: "Lỗi phổ biến nhất của người mới khi viết câu lệnh if trong Python là gì?",
+                    options: ["Quên dấu chấm phẩy (;)", "Quên dấu hai chấm (:) hoặc sai thụt lề", "Không khai báo kiểu biến"],
+                    correct: 1,
+                    explanation: "Chuẩn xác! Dấu hai chấm (:) và thụt lề đồng nhất là bắt buộc trong Python."
+                }
+            },
+            {
+                id: 3,
+                title: "Vòng lặp (For & While)",
+                theory: `<p>Vòng lặp <code>for</code> dùng để duyệt qua một dãy số hoặc danh sách (list).</p>
+                         <p>Hàm <code>range(1, 6)</code> tạo ra dãy số từ <code>1</code> đến <code>5</code> (không bao gồm số 6).</p>`,
+                task: "Dùng vòng lặp <code>for</code> để tính tổng các số chẵn từ 1 đến 20 và in ra tổng cuối cùng.",
+                starterCode: `tong = 0\n\nfor i in range(1, 21):\n    # Kiểm tra nếu i chia hết cho 2 (i % 2 == 0) thì cộng vào tong\n    pass\n\nprint("Tổng các số chẵn là:", tong)`,
+                quiz: {
+                    q: "Hàm range(3) sẽ sinh ra các giá trị nào?",
+                    options: ["1, 2, 3", "0, 1, 2", "0, 1, 2, 3"],
+                    correct: 1,
+                    explanation: "Đúng! range(n) mặc định bắt đầu từ 0 và dừng trước n."
+                }
+            },
+            {
+                id: 4,
+                title: "Hàm (Functions) & Mô-đun hóa",
+                theory: `<p>Hàm giúp chia nhỏ bài toán lớn thành các khối độc lập, dễ tái sử dụng và dễ gỡ lỗi.</p>
+                         <p>Dùng từ khóa <code>def ten_ham(tham_so):</code> và trả về kết quả bằng <code>return</code>.</p>`,
+                task: "Hoàn thiện hàm <code>tinh_bmi(can_nang, chieu_cao)</code> trả về chỉ số BMI = cân nặng / (chiều cao bình phương).",
+                starterCode: `def tinh_bmi(can_nang, chieu_cao):\n    # Tính BMI và dùng lệnh return để trả về kết quả\n    bmi = 0\n    return bmi\n\nket_qua = tinh_bmi(65, 1.72)\nprint(f"Chỉ số BMI của bạn là: {ket_qua:.2f}")`,
+                quiz: {
+                    q: "Sự khác biệt chính giữa print() và return trong hàm là gì?",
+                    options: ["Không có gì khác nhau", "return trả dữ liệu về để tính toán tiếp, print chỉ hiện ra màn hình", "print chạy nhanh hơn return"],
+                    correct: 1,
+                    explanation: "Tuyệt vời! Hiểu rõ phạm vi và giá trị trả về của hàm giúp bạn lập trình mô-đun hiệu quả."
+                }
+            }
+        ];
+
+        let currentLesson = lessons[0];
+        let pyodide = null;
+        let lastExecutionError = null;
+        let openaiKey = localStorage.getItem("pymentor_api_key") || "";
+
+        // 2. KHỞI TẠO PYODIDE (CHẠY PYTHON TRÊN BROWSER)
+        async function initPyodide() {
+            try {
+                pyodide = await loadPyodide();
+                const statusEl = document.getElementById("pyodideStatus");
+                statusEl.className = "text-[11px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full";
+                statusEl.innerHTML = `<i class="fa-solid fa-check mr-1"></i>Python 3.11 Sẵn sàng`;
+                document.getElementById("runBtn").disabled = false;
+            } catch (err) {
+                document.getElementById("pyodideStatus").innerText = "Lỗi tải Python";
+            }
+        }
+
+        // 3. RENDER GIAO DIỆN BÀI HỌC
+        function renderLessonList() {
+            const listEl = document.getElementById("lessonList");
+            listEl.innerHTML = lessons.map(l => `
+                <button onclick="selectLesson(${l.id})" 
+                    class="w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition ${l.id === currentLesson.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-700/60'}">
+                    <span>${l.id}. ${l.title}</span>
+                    <i class="fa-solid fa-chevron-right text-[10px] opacity-70"></i>
+                </button>
+            `).join("");
+        }
+
+        function selectLesson(id) {
+            currentLesson = lessons.find(l => l.id === id);
+            renderLessonList();
+            
+            document.getElementById("lessonBadge").innerText = `Bài ${currentLesson.id} / ${lessons.length}`;
+            document.getElementById("lessonTitle").innerText = currentLesson.title;
+            document.getElementById("lessonTheory").innerHTML = currentLesson.theory;
+            document.getElementById("lessonTask").innerHTML = currentLesson.task;
+            document.getElementById("codeEditor").value = currentLesson.starterCode;
+            lastExecutionError = null;
+
+            // Render Quiz
+            document.getElementById("quizQuestion").innerText = currentLesson.quiz.q;
+            document.getElementById("quizFeedback").classList.add("hidden");
+            document.getElementById("quizOptions").innerHTML = currentLesson.quiz.options.map((opt, idx) => `
+                <button onclick="checkQuiz(${idx})" class="w-full text-left text-xs bg-slate-900 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 rounded transition">
+                    ${opt}
+                </button>
+            `).join("");
+        }
+
+        function checkQuiz(selectedIdx) {
+            const fb = document.getElementById("quizFeedback");
+            fb.classList.remove("hidden");
+            if (selectedIdx === currentLesson.quiz.correct) {
+                fb.className = "text-xs mt-2 font-medium text-emerald-400";
+                fb.innerText = currentLesson.quiz.explanation;
+            } else {
+                fb.className = "text-xs mt-2 font-medium text-rose-400";
+                fb.innerText = "Chưa chính xác lắm, bạn hãy đọc lại phần lý thuyết ngay phía trên và thử lại nhé!";
+            }
+        }
+
+        function resetCode() {
+            document.getElementById("codeEditor").value = currentLesson.starterCode;
+        }
+
+        function clearConsole() {
+            document.getElementById("consoleOutput").innerText = "";
+        }
+
+        // 4. THỰC THI CODE PYTHON
+        async function runPythonCode() {
+            if (!pyodide) return;
+            const code = document.getElementById("codeEditor").value;
+            const consoleEl = document.getElementById("consoleOutput");
+            consoleEl.className = "flex-1 p-3 font-mono text-xs text-slate-200 overflow-y-auto whitespace-pre-wrap";
+            consoleEl.innerText = "Đang chạy...\n";
+            lastExecutionError = null;
+
+            try {
+                // Chuyển hướng stdout của Python về biến JS
+                pyodide.runPython(`
+import sys, io
+sys.stdout = io.StringIO()
+                `);
+                await pyodide.runPythonAsync(code);
+                const stdout = pyodide.runPython("sys.stdout.getvalue()");
+                consoleEl.innerText = stdout || "(Chương trình chạy thành công, không có dữ liệu in ra màn hình)";
+            } catch (err) {
+                lastExecutionError = err.message;
+                consoleEl.className = "flex-1 p-3 font-mono text-xs text-rose-400 overflow-y-auto whitespace-pre-wrap";
+                consoleEl.innerText = "❌ LỖI THỰC THI:\n" + err.message;
+            }
+        }
+
+        // 5. HỆ THỐNG GIA SƯ AI SƯ PHẠM (Tích hợp API hoặc Bộ phân tích cục bộ)
+        function appendChatMessage(sender, htmlContent) {
+            const chatBox = document.getElementById("chatBox");
+            const msgDiv = document.createElement("div");
+            if (sender === "user") {
+                msgDiv.className = "bg-indigo-600 text-white rounded-lg p-3 text-xs ml-8 leading-relaxed";
+                msgDiv.innerText = htmlContent;
+            } else {
+                msgDiv.className = "bg-slate-800 border border-slate-700 text-slate-200 rounded-lg p-3 text-xs mr-4 leading-relaxed space-y-1.5";
+                msgDiv.innerHTML = htmlContent;
+            }
+            chatBox.appendChild(msgDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        async function askAI(mode, customQuestion = "") {
+            const code = document.getElementById("codeEditor").value;
+            const level = document.getElementById("studentLevel").value;
+
+            if (mode === "explain") {
+                appendChatMessage("user", "Hãy phân tách và giải thích từng khối mã hiện tại cho tôi.");
+            } else if (mode === "debug") {
+                appendChatMessage("user", "Tôi đang gặp khó khăn hoặc lỗi, hãy gợi ý cách gỡ lỗi.");
+            } else if (mode === "teach_back") {
+                appendChatMessage("user", "Tôi muốn thử giải thích đoạn code này (Học bằng cách dạy).");
+                appendChatMessage("ai", `
+                    <p class="font-semibold text-amber-400">Chế độ Học bằng cách dạy (Learning by Teaching):</p>
+                    <p>Tuyệt vời! Hãy đóng vai giảng viên và gõ vào ô chat bên dưới để giải thích cho tôi biết:</p>
+                    <ol class="list-decimal ml-4 text-slate-300 space-y-1">
+                        <li>Đoạn code của bạn nhận đầu vào là gì?</li>
+                        <li>Luồng xử lý logic diễn ra theo từng bước như thế nào?</li>
+                    </ol>
+                `);
+                return;
+            } else if (mode === "chat") {
+                appendChatMessage("user", customQuestion);
+            }
+
+            // Nếu có OpenAI API Key -> Gọi API thực tế với System Prompt sư phạm
+            if (openaiKey) {
+                await callOpenAI(mode, code, level, customQuestion);
+            } else {
+                // Bộ phân tích sư phạm cục bộ (Chạy ngay lập tức không cần API)
+                simulatePedagogicalAI(mode, code, level, customQuestion);
+            }
+        }
+
+        function simulatePedagogicalAI(mode, code, level, customQuestion) {
+            const lines = code.split("\n").filter(l => l.trim() && !l.trim().startsWith("#"));
+            let response = "";
+
+            if (mode === "explain") {
+                response += `<p class="font-semibold text-indigo-400">Phân tách cấu trúc từng khối lệnh:</p><ul class="list-disc ml-4 space-y-1">`;
+                lines.forEach((line, i) => {
+                    if (line.includes("def ")) response += `<li><strong>Dòng định nghĩa hàm:</strong> <code>${line.trim()}</code> tạo ra một hàm mới để tái sử dụng logic.</li>`;
+                    else if (line.includes("if ") || line.includes("elif ")) response += `<li><strong>Khối rẽ nhánh:</strong> <code>${line.trim()}</code> kiểm tra điều kiện đúng/sai trước khi chạy khối thụt lề bên trong.</li>`;
+                    else if (line.includes("for ") || line.includes("while ")) response += `<li><strong>Khối vòng lặp:</strong> <code>${line.trim()}</code> lặp lại hành động nhiều lần tự động.</li>`;
+                    else if (line.includes("print(")) response += `<li><strong>Xuất dữ liệu:</strong> <code>${line.trim()}</code> hiển thị kết quả ra màn hình Console.</li>`;
+                    else if (line.includes("=")) response += `<li><strong>Gán biến:</strong> <code>${line.trim()}</code> lưu giá trị vào bộ nhớ để dùng ở các bước sau.</li>`;
+                    else response += `<li><strong>Lệnh xử lý:</strong> <code>${line.trim()}</code> thực thi bước tính toán/điều khiển.</li>`;
+                });
+                response += `</ul>`;
+                if (level === "novice") {
+                    response += `<p class="text-slate-400 italic mt-1">Mẹo cho người mới: Hãy chú ý khoảng trắng thụt lề ở đầu dòng sau dấu hai chấm (:).</p>`;
+                }
+            } 
+            else if (mode === "debug") {
+                if (lastExecutionError) {
+                    response += `<p class="font-semibold text-rose-400">Phân tích lỗi từ trình biên dịch:</p>`;
+                    if (lastExecutionError.includes("SyntaxError")) {
+                        response += `<p>Bạn đang gặp <strong>Lỗi cú pháp (SyntaxError)</strong>. Hãy kiểm tra lại xem có thiếu dấu hai chấm <code>:</code> ở cuối dòng <code>if/for/def</code> hoặc thiếu dấu đóng ngoặc <code>)</code> không nhé.</p>`;
+                    } else if (lastExecutionError.includes("IndentationError")) {
+                        response += `<p>Bạn đang gặp <strong>Lỗi thụt lề (IndentationError)</strong>. Các dòng nằm trong cùng một khối lệnh phải thẳng hàng nhau (thường dùng 4 dấu cách).</p>`;
+                    } else if (lastExecutionError.includes("NameError")) {
+                        response += `<p>Bạn đang gặp <strong>Lỗi tên biến (NameError)</strong>. Có một biến hoặc hàm đang được gọi nhưng chưa được khai báo hoặc bị gõ sai chính tả.</p>`;
+                    } else {
+                        response += `<p>Thông báo gốc: <code>${lastExecutionError.split('\n').pop()}</code>. Hãy đọc dòng số báo lỗi và kiểm tra kiểu dữ liệu tại dòng đó.</p>`;
+                    }
+                } else {
+                    response += `<p class="font-semibold text-emerald-400">Kiểm tra tĩnh:</p>
+                                 <p>Hiện chưa ghi nhận lỗi thực thi nào. Bạn hãy nhấn <strong>"Chạy Code"</strong> trước. Nếu kết quả chưa đúng với đề bài, hãy kiểm tra lại các toán tử so sánh (<code>&gt;=</code>, <code>==</code>) hoặc công thức tính nhé!</p>`;
+                }
+            } 
+            else if (mode === "chat") {
+                response += `<p class="font-semibold text-indigo-400">Nhận xét từ Gia sư AI:</p>
+                             <p>Cảm ơn phần trao đổi của bạn! Dựa trên code hiện tại (${lines.length} dòng lệnh thực thi), hướng tiếp cận của bạn đã bám sát cấu trúc của bài <strong>${currentLesson.title}</strong>.</p>
+                             <p class="text-slate-400">Gợi ý phản tư: Nếu thay đổi dữ liệu đầu vào (ví dụ số âm hoặc số 0), chương trình của bạn có còn chạy đúng logic không?</p>`;
+            }
+
+            setTimeout(() => appendChatMessage("ai", response), 300);
+        }
+
+        async function callOpenAI(mode, code, level, customQuestion) {
+            const systemPrompt = `Bạn là Gia sư AI dạy lập trình Python cho sinh viên tin học (trình độ: ${level}). 
+Quy tắc sư phạm bắt buộc:
+1. KHÔNG BAO GIỜ viết hộ lời giải hoàn chỉnh cho bài tập.
+2. Phân tách mã thành từng khối nhỏ, giải thích bằng ngôn ngữ tự nhiên dễ hiểu.
+3. Khi gỡ lỗi, chỉ chỉ ra dòng/loại lỗi và gợi ý tư duy để sinh viên tự sửa.
+4. Khuyến khích sinh viên tự giải thích lại logic.`;
+
+            const userMessage = `Bài học: ${currentLesson.title}. Nhiệm vụ: ${currentLesson.task}.
+Code hiện tại của sinh viên:
+\`\`\`python
+${code}
+\`\`\`
+Lỗi thực thi gần nhất: ${lastExecutionError || "Không có"}.
+Chế độ yêu cầu: ${mode}. Câu hỏi thêm: ${customQuestion}`;
+
+            try {
+                const res = await fetch("https://api.openai.com/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${openaiKey}`
+                    },
+                    body: JSON.stringify({
+                        model: "gpt-4o-mini",
+                        messages: [
+                            { role: "system", content: systemPrompt },
+                            { role: "user", content: userMessage }
+                        ],
+                        temperature: 0.5
+                    })
+                });
+                const data = await res.json();
+                const reply = data.choices[0].message.content.replace(/\n/g, "<br>");
+                appendChatMessage("ai", reply);
+            } catch (e) {
+                appendChatMessage("ai", "<span class='text-rose-400'>Không thể kết nối OpenAI API. Đang chuyển sang chế độ phân tích cục bộ...</span>");
+                simulatePedagogicalAI(mode, code, level, customQuestion);
+            }
+        }
+
+        function handleUserChat(e) {
+            e.preventDefault();
+            const input = document.getElementById("userPromptInput");
+            const text = input.value.trim();
+            if (!text) return;
+            input.value = "";
+            askAI("chat", text);
+        }
+
+        // Modal API Key
+        function toggleApiModal() {
+            const modal = document.getElementById("apiModal");
+            modal.classList.toggle("hidden");
+            modal.classList.toggle("flex");
+            document.getElementById("apiKeyInput").value = openaiKey;
+        }
+
+        function saveApiKey() {
+            openaiKey = document.getElementById("apiKeyInput").value.trim();
+            localStorage.setItem("pymentor_api_key", openaiKey);
+            document.getElementById("apiStatusText").innerText = openaiKey ? "Đã kết nối OpenAI" : "Cấu hình AI API";
+            toggleApiModal();
+        }
+
+        // Khởi chạy ban đầu
+        selectLesson(1);
+        initPyodide();
+        if (openaiKey) document.getElementById("apiStatusText").innerText = "Đã kết nối OpenAI";
+    </script>
+</body>
+</html>
